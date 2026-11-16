@@ -26,7 +26,7 @@ and _ formula =
     op : 'c -> 'd;
     child: 'c formula;
     mutable parents: any_formula list;
-    cached_val: 'd ref;
+    mutable cached_val: 'd;
     mutable on_change: ('d -> 'd -> unit) list;
   } -> 'd formula
 | UnaryBool :
@@ -34,7 +34,7 @@ and _ formula =
     op : 'e -> bool;
     child: 'e formula;
     mutable parents: any_formula list;
-    cached_val: bool ref;
+    mutable cached_val: bool;
     mutable on_change: (bool -> bool -> unit) list;
     mutable when_satisfied: (unit -> unit) list;
   } -> bool formula
@@ -44,7 +44,7 @@ and _ formula =
     lhs: 'f formula;
     rhs: 'g formula;
     mutable parents: any_formula list;
-    mutable cached_val: 'h ref;
+    mutable cached_val: 'h;
     mutable on_change: ('h -> 'h -> unit) list;
   } -> 'h formula
 | BinBool : 
@@ -53,7 +53,7 @@ and _ formula =
     lhs: 'i formula;
     rhs: 'j formula;
     mutable parents: any_formula list; 
-    cached_val: bool ref;
+    mutable cached_val: bool;
     mutable on_change: (bool -> bool -> unit) list;
     mutable when_satisfied: (unit -> unit) list
   } -> bool formula
@@ -85,42 +85,42 @@ let c (value: 'a): 'a formula =
 
 let rec propagate : type a. a formula -> unit = fun f ->
   match f with
-  | Const {const; _} -> ()
-  | Val {value; _} -> ()
-  | ValBool {value; _} -> ()
-  | UnaryOp {cached_val; parents; on_change; _} ->
+  | Const _ -> ()
+  | Val _ -> ()
+  | ValBool _ -> ()
+  | UnaryOp u ->
       let new_val = eval f in
-      if new_val <> !cached_val then
-        (List.iter (fun g -> g !cached_val new_val) on_change;
-         cached_val := new_val;
-         List.iter (fun (Any p) -> propagate p) parents)
+      if new_val <> u.cached_val then
+        (List.iter (fun g -> g u.cached_val new_val) u.on_change;
+         u.cached_val <- new_val;
+         List.iter (fun (Any p) -> propagate p) u.parents)
       else ()
-  | UnaryBool {cached_val; parents; on_change; when_satisfied; _} ->
+  | UnaryBool u ->
       let new_val = eval f in
-      if new_val <> !cached_val then
-        (List.iter (fun g -> g !cached_val new_val) on_change;
-         cached_val := new_val;
-         List.iter (fun (Any p) -> propagate p) parents)
+      if new_val <> u.cached_val then
+        (List.iter (fun g -> g u.cached_val new_val) u.on_change;
+         u.cached_val <- new_val;
+         List.iter (fun (Any p) -> propagate p) u.parents)
       else ();
       if new_val = true then
-        List.iter (fun g -> g ()) when_satisfied
+        List.iter (fun g -> g ()) u.when_satisfied
       else ()
-  | BinOp {cached_val; parents; on_change; _} -> 
+  | BinOp b -> 
       let new_val = eval f in
-      if new_val <> !cached_val then
-        (List.iter (fun g -> g !cached_val new_val) on_change;
-         cached_val := new_val;
-         List.iter (fun (Any p) -> propagate p) parents)
+      if new_val <> b.cached_val then
+        (List.iter (fun g -> g b.cached_val new_val) b.on_change;
+         b.cached_val <- new_val;
+         List.iter (fun (Any p) -> propagate p) b.parents)
       else ()
-  | BinBool {cached_val; parents; on_change; when_satisfied; _} ->
+  | BinBool b ->
       let new_val = eval f in
-      if new_val <> !cached_val then
-        (List.iter (fun g -> g !cached_val new_val) on_change;
-         cached_val := new_val;
-         List.iter (fun (Any p) -> propagate p) parents)
+      if new_val <> b.cached_val then
+        (List.iter (fun g -> g b.cached_val new_val) b.on_change;
+         b.cached_val <- new_val;
+         List.iter (fun (Any p) -> propagate p) b.parents)
       else ();
       if new_val = true then
-        List.iter (fun g -> g ()) when_satisfied
+        List.iter (fun g -> g ()) b.when_satisfied
       else ()
 
 
@@ -161,7 +161,7 @@ let reg_unary (f: 'a -> 'b) =
         op=f;
         parents=[];
         child=child;
-        cached_val=ref (f (eval child));
+        cached_val=f (eval child);
         on_change=[];
       } in
     add_parent node child;
@@ -176,7 +176,7 @@ let reg_unary_bool (f: 'a -> bool) =
         op=f;
         parents=[];
         child=child;
-        cached_val=ref (f (eval child));
+        cached_val=f (eval child);
         on_change=[];
         when_satisfied=[];
       } in
@@ -194,7 +194,7 @@ let reg_bin (f: 'a -> 'b -> 'c) =
         parents=[];
         lhs=lhs;
         rhs=rhs;
-        cached_val=ref (f (eval lhs) (eval rhs));
+        cached_val=f (eval lhs) (eval rhs);
         on_change=[];
       } in
     add_parent node lhs;
@@ -211,7 +211,7 @@ let reg_bin_bool (f: 'a -> 'b -> bool) =
         parents=[];
         lhs=lhs;
         rhs=rhs;
-        cached_val=ref (f (eval lhs) (eval rhs));
+        cached_val= f (eval lhs) (eval rhs);
         on_change=[];
         when_satisfied=[];
       } in
