@@ -10,13 +10,13 @@ and _ formula =
   Const : { const: 'a } -> 'a formula
 | Val : 
   {
-    value : 'b ref;
+    mutable value : 'b;
     mutable parents: any_formula list;
     mutable on_change: ('b -> 'b -> unit) list;
   } -> 'b formula
 | ValBool :
   {
-    value : bool ref;
+    mutable value : bool;
     mutable parents: any_formula list;
     mutable on_change: (bool -> bool -> unit) list;
     mutable when_satisfied: (unit -> unit) list;
@@ -69,8 +69,8 @@ type source =
 (* Evaluate what an float expr currently should be. *)
 let rec eval : type h. h formula -> h = function
     | Const {const; _} -> const
-    | Val  {value; _} -> !value
-    | ValBool {value; _} -> !value
+    | Val  {value; _} -> value
+    | ValBool {value; _} -> value
     | UnaryOp {op; child; _} -> op (eval child)
     | UnaryBool {op; child; _} -> op (eval child)
     | BinOp {op; lhs; rhs; _} -> op (eval lhs) (eval rhs)
@@ -78,7 +78,7 @@ let rec eval : type h. h formula -> h = function
 
 (* Construct a formula of a single term. *)
 let v (value: 'a): 'a formula =
-  Val { parents=[]; value=ref value; on_change=[];}
+  Val { parents=[]; value=value; on_change=[];}
 
 let c (value: 'a): 'a formula =
   Const {const = value}
@@ -126,12 +126,12 @@ let rec propagate : type a. a formula -> unit = fun f ->
 
 let update_term (type a) (t: a formula) (new_val: a) =
   match t with
-  | Val {value; parents; on_change} ->
-      let old_val = !value in
+  | Val v ->
+      let old_val = v.value in
       if old_val <> new_val then
-        (value := new_val;
-         List.iter (fun g -> g old_val new_val) on_change;
-         List.iter (fun (Any p) -> propagate p) parents)
+        (v.value <- new_val;
+         List.iter (fun g -> g old_val new_val) v.on_change;
+         List.iter (fun (Any p) -> propagate p) v.parents)
       else ()
   | _ -> raise (NotATermException "Cannot update a non-val")
 
